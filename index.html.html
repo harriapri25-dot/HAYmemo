@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HAY Memo Pro</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f3f4f6;max-width:900px;margin:auto;padding:20px}
+.card{background:#fff;border-radius:14px;padding:15px;margin:15px 0;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+input,textarea{width:100%;padding:10px;margin:6px 0;box-sizing:border-box}
+button{padding:10px 14px;cursor:pointer}
+.post p{white-space:pre-wrap;word-break:break-word}
+img,video{max-width:100%;border-radius:10px;margin-top:10px}
+.file-btn{display:inline-block;margin-top:10px;padding:10px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px}
+</style>
+</head>
+<body>
+
+<h1>✨ HAY Memo Pro</h1>
+
+<div class="card">
+<input id="title" placeholder="Judul">
+<textarea id="desc" placeholder="Cerita"></textarea>
+
+<label>📷 Gambar</label>
+<input type="file" id="image">
+
+<label>🎥 Video</label>
+<input type="file" id="video">
+
+<label>📄 Dokumen</label>
+<input type="file" id="doc" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip">
+
+<input id="link" placeholder="Link opsional">
+
+<button onclick="upload()">🚀 Upload</button>
+</div>
+
+<div id="posts"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+ getFirestore,
+ collection,
+ addDoc,
+ onSnapshot,
+ query,
+ orderBy,
+ deleteDoc,
+ doc,
+ updateDoc
+}
+from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig={
+  apiKey: "AIzaSyA4OVaBq-OY69FKFjCHlPisuQFs6e_ocIY",
+  authDomain: "mymem-f2d2b.firebaseapp.com",
+  projectId: "mymem-f2d2b",
+};
+
+const CLOUD_NAME = "dhzgp20sw";
+const UPLOAD_PRESET = "Mymemory";
+
+const app=initializeApp(firebaseConfig);
+const db=getFirestore(app);
+
+async function uploadAny(file){
+ const fd=new FormData();
+ fd.append("file",file);
+ fd.append("upload_preset",UPLOAD_PRESET);
+
+ const r=await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`,{
+  method:"POST",
+  body:fd
+ });
+
+ const d=await r.json();
+ return d.secure_url||"";
+}
+
+window.upload=async()=>{
+
+ const t=title.value.trim();
+ const d=desc.value.trim();
+ const l=link.value.trim();
+
+ const img=image.files[0];
+ const vid=video.files[0];
+ const docFile=document.getElementById("doc").files[0];
+
+ let imageUrl="",videoUrl="",docUrl="",docName="";
+
+ if(img) imageUrl=await uploadAny(img);
+ if(vid) videoUrl=await uploadAny(vid);
+
+ if(docFile){
+   docUrl=await uploadAny(docFile);
+   docName=docFile.name;
+ }
+
+ await addDoc(collection(db,"posts"),{
+  title:t,
+  desc:d,
+  imageUrl,
+  videoUrl,
+  docUrl,
+  docName,
+  link:l,
+  timestamp:Date.now(),
+  created:new Date().toLocaleString("id-ID"),
+minimized:false
+ });
+
+ title.value="";
+ desc.value="";
+ link.value="";
+ image.value="";
+ video.value="";
+ document.getElementById("doc").value="";
+};
+
+window.delPost = async(id)=>{
+ if(confirm("Hapus postingan ini?")){
+   await deleteDoc(doc(db,"posts",id));
+ }
+};
+
+window.editPost = async(id,title,desc)=>{
+
+ const newTitle = prompt("Edit Judul",title);
+ if(newTitle===null) return;
+
+ const newDesc = prompt("Edit Cerita",desc);
+ if(newDesc===null) return;
+
+ await updateDoc(doc(db,"posts",id),{
+   title:newTitle,
+   desc:newDesc
+ });
+};
+
+window.togglePost = async(id,current)=>{
+
+ await updateDoc(doc(db,"posts",id),{
+   minimized:!current
+ });
+
+};
+
+const q=query(collection(db,"posts"),orderBy("timestamp","desc"));
+
+onSnapshot(q,(snap)=>{
+ posts.innerHTML="";
+
+ snap.forEach(x=>{
+  const p=x.data();
+
+  let html=`
+<div class="card post">
+
+<div style="
+display:flex;
+justify-content:space-between;
+align-items:center;
+gap:10px;
+">
+
+<div>
+<h3>${p.title || "Tanpa Judul"}</h3>
+<small>${p.created || ""}</small>
+</div>
+
+<div>
+
+<button onclick="togglePost('${x.id}',${p.minimized || false})">
+${p.minimized ? "📂" : "📦"}
+</button>
+
+
+<button onclick="delPost('${x.id}')">
+🗑️
+</button>
+
+</div>
+
+</div>
+`;
+
+if(!p.minimized){
+
+html += `<p>${p.desc || ""}</p>`;
+
+if(p.imageUrl){
+ html += `<img src="${p.imageUrl}">`;
+}
+
+if(p.videoUrl){
+ html += `<video controls src="${p.videoUrl}"></video>`;
+}
+
+if(p.docUrl){
+ html += `
+ <a
+ class="file-btn"
+ href="${p.docUrl}"
+ target="_blank">
+ 📄 Download ${p.docName}
+ </a>
+ `;
+}
+
+if(p.link){
+ html += `
+ <br>
+ <a
+ class="file-btn"
+ href="${p.link}"
+ target="_blank">
+ 🔗 Buka Link
+ </a>
+ `;
+}
+
+}
+
+html += `</div>`;
+
+posts.innerHTML += html;
+ });
+});
+</script>
+</body>
+</html>
